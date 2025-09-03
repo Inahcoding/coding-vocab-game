@@ -46,4 +46,4 @@ An **interactive and visually engaging educational game** designed to help stude
 ## Installation
 1. Clone the repository:
    ```bash
-   git clone https://github.com/YOUR_USERNAME/coding-vocab-game.git
+   git clone https://github.com/inahcoding/coding-vocab-game.git
