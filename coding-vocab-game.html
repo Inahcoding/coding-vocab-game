@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Coding Vocabulary Matching Game</title>
+<style>
+    body {
+        font-family: 'Arial', sans-serif;
+        background: linear-gradient(135deg, #a1c4fd, #c2e9fb);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        min-height: 100vh;
+        padding: 20px;
+    }
+    h1 {
+        text-align: center;
+        color: #333;
+        margin-bottom: 10px;
+    }
+    #info {
+        display: flex;
+        gap: 40px;
+        margin-bottom: 20px;
+        font-size: 18px;
+        font-weight: bold;
+    }
+    #gameContainer {
+        display: flex;
+        justify-content: center;
+        gap: 50px;
+        width: 100%;
+        max-width: 1000px;
+        flex-wrap: wrap;
+    }
+    .column {
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        flex: 1;
+        min-width: 300px;
+    }
+    .card {
+        background: #fff;
+        border-radius: 10px;
+        padding: 15px;
+        text-align: center;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+        transition: transform 0.2s, background 0.2s;
+        user-select: none;
+        cursor: grab;
+        min-height: 60px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        position: relative;
+    }
+    .card.matched {
+        background: #d4edda;
+        cursor: default;
+        pointer-events: none;
+    }
+    #hintBtn {
+        margin-bottom: 20px;
+        padding: 10px 15px;
+        font-size: 16px;
+        cursor: pointer;
+        border: none;
+        border-radius: 8px;
+        background-color: #ff6f61;
+        color: white;
+    }
+    #confettiCanvas {
+        position: fixed;
+        top: 0;
+        left: 0;
+        pointer-events: none;
+        width: 100%;
+        height: 100%;
+    }
+</style>
+</head>
+<body>
+<h1>Coding Vocabulary Matching Game</h1>
+<div id="info">
+    <div id="score">Score: 0 / 20</div>
+    <div id="timer">Time: 03:00</div>
+</div>
+<button id="hintBtn">Hint</button>
+<div id="gameContainer">
+    <div id="termsColumn" class="column"></div>
+    <div id="defsColumn" class="column"></div>
+</div>
+<canvas id="confettiCanvas"></canvas>
+
+<!-- Sound Effects -->
+<audio id="correctSound" src="https://www.soundjay.com/buttons/sounds/button-3.mp3"></audio>
+<audio id="wrongSound" src="https://www.soundjay.com/buttons/sounds/button-10.mp3"></audio>
+<audio id="winSound" src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3"></audio>
+
+<script>
+// Vocabulary data (Coding terms)
+const terms = [
+    {term: "Variable", def: "A storage location in programming to hold data values."},
+    {term: "Function", def: "A block of code designed to perform a particular task."},
+    {term: "Loop", def: "Code that repeats a set of instructions until a condition is met."},
+    {term: "Array", def: "A collection of items stored at contiguous memory locations."},
+    {term: "Object", def: "A data structure consisting of properties and methods."},
+    {term: "Class", def: "A blueprint for creating objects."},
+    {term: "Inheritance", def: "A mechanism where one class acquires properties of another class."},
+    {term: "Compiler", def: "A program that converts code into machine-readable instructions."},
+    {term: "IDE", def: "An integrated development environment for coding."},
+    {term: "Recursion", def: "A function calling itself within its own definition."},
+    {term: "Boolean", def: "A data type with two possible values: true or false."},
+    {term: "Algorithm", def: "A step-by-step procedure for solving a problem."},
+    {term: "Syntax", def: "The set of rules that defines correct structure in code."},
+    {term: "API", def: "Application Programming Interface for software communication."},
+    {term: "Debugging", def: "The process of identifying and fixing errors in code."},
+    {term: "Framework", def: "A pre-built structure for developing software applications."},
+    {term: "Variable Scope", def: "The part of the program where a variable is accessible."},
+    {term: "Data Type", def: "Specifies the kind of data a variable can hold."},
+    {term: "Parameter", def: "A variable used to pass information into a function."},
+    {term: "String", def: "A sequence of characters used as text in programming."}
+];
+
+// Shuffle helper
+function shuffle(array) {
+    for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+    }
+}
+
+const termsShuffled = [...terms];
+const defsShuffled = [...terms];
+shuffle(termsShuffled);
+shuffle(defsShuffled);
+
+const termsColumn = document.getElementById('termsColumn');
+const defsColumn = document.getElementById('defsColumn');
+
+let score = 0;
+
+// Create term cards
+termsShuffled.forEach((item, idx) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.textContent = item.term;
+    card.dataset.type = 'term';
+    card.dataset.index = idx;
+    termsColumn.appendChild(card);
+});
+
+// Create definition cards
+defsShuffled.forEach((item, idx) => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.textContent = item.def;
+    card.dataset.type = 'def';
+    card.dataset.index = idx;
+    card.dataset.term = item.term;
+    defsColumn.appendChild(card);
+});
+
+// Drag & Drop Logic (Mouse + Touch)
+let dragged = null;
+
+function onDragStart(e) {
+    dragged = e.target;
+    e.dataTransfer?.setData('text/plain', 'dragging');
+}
+
+function onDrop(e) {
+    e.preventDefault();
+    const target = e.target.closest('.card');
+    if (!target || target.dataset.type !== 'def' || target.classList.contains('matched')) return;
+    if (!dragged) return;
+
+    const termObj = termsShuffled[dragged.dataset.index];
+    if (termObj.term === target.dataset.term) {
+        dragged.classList.add('matched');
+        target.classList.add('matched');
+        dragged.draggable = false;
+        score++;
+        document.getElementById('score').textContent = `Score: ${score} / 20`;
+        document.getElementById('correctSound').play();
+        launchConfetti();
+        if(score === 20) document.getElementById('winSound').play();
+    } else {
+        document.getElementById('wrongSound').play();
+    }
+    dragged = null;
+}
+
+// Mouse events
+document.addEventListener('dragstart', onDragStart);
+document.addEventListener('dragover', (e) => e.preventDefault());
+document.addEventListener('drop', onDrop);
+
+// Touch events for mobile
+document.querySelectorAll('.card[data-type="term"]').forEach(card => {
+    card.addEventListener('touchstart', (e) => {
+        dragged = e.target;
+    });
+});
+
+document.querySelectorAll('.card[data-type="def"]').forEach(card => {
+    card.addEventListener('touchend', (e) => {
+        const target = e.target.closest('.card');
+        if (!target || !dragged) return;
+        const termObj = termsShuffled[dragged.dataset.index];
+        if (termObj.term === target.dataset.term && !target.classList.contains('matched')) {
+            dragged.classList.add('matched');
+            target.classList.add('matched');
+            dragged.draggable = false;
+            score++;
+            document.getElementById('score').textContent = `Score: ${score} / 20`;
+            document.getElementById('correctSound').play();
+            launchConfetti();
+            if(score === 20) document.getElementById('winSound').play();
+        } else {
+            document.getElementById('wrongSound').play();
+        }
+        dragged = null;
+    });
+});
+
+// Hint system
+document.getElementById('hintBtn').addEventListener('click', () => {
+    const unmatchedTerms = [...document.querySelectorAll('.card[data-type="term"]:not(.matched)')];
+    const unmatchedDefs = [...document.querySelectorAll('.card[data-type="def"]:not(.matched)')];
+    if (!unmatchedTerms.length) return;
+    const term = unmatchedTerms[Math.floor(Math.random() * unmatchedTerms.length)];
+    const def = defsShuffled.find(d => d.term === termsShuffled[term.dataset.index].term);
+    const defCard = unmatchedDefs.find(c => c.textContent === def.def);
+    term.style.border = '2px dashed #ff6f61';
+    defCard.style.border = '2px dashed #ff6f61';
+    setTimeout(() => {
+        term.style.border = '';
+        defCard.style.border = '';
+    }, 2000);
+});
+
+// Timer
+let timeLeft = 180; // 3 minutes
+const timerEl = document.getElementById('timer');
+
+const timer = setInterval(() => {
+    const minutes = Math.floor(timeLeft / 60).toString().padStart(2,'0');
+    const seconds = (timeLeft % 60).toString().padStart(2,'0');
+    timerEl.textContent = `Time: ${minutes}:${seconds}`;
+    timeLeft--;
+    if (timeLeft < 0) {
+        clearInterval(timer);
+        alert(`Time's up! Your score: ${score}/20`);
+    }
+}, 1000);
+
+// Confetti
+const canvas = document.getElementById('confettiCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = window.innerWidth;
+canvas.height = window.innerHeight;
+let confettiParticles = [];
+
+function launchConfetti() {
+    for (let i=0; i<100; i++) {
+        confettiParticles.push({
+            x: Math.random()*canvas.width,
+            y: Math.random()*canvas.height,
+            r: Math.random()*6+4,
+            d: Math.random()*10+5,
+            color: `hsl(${Math.random()*360}, 100%, 50%)`,
+            tilt: Math.random()*10-10,
+            tiltAngleIncremental: Math.random()*0.07+0.05,
+            tiltAngle: 0
+        });
+    }
+    requestAnimationFrame(drawConfetti);
+}
+
+function drawConfetti() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    confettiParticles.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.lineWidth = p.r/2;
+        ctx.strokeStyle = p.color;
+        ctx.moveTo(p.x+p.tilt+p.r/4, p.y);
+        ctx.lineTo(p.x+p.tilt, p.y+p.tilt+ p.r/4);
+        ctx.stroke();
+        p.tiltAngle += p.tiltAngleIncremental;
+        p.y += (Math.cos(p.d) + 3 + p.r/2)/2;
+        p.tilt = Math.sin(p.tiltAngle) * 15;
+        if (p.y > canvas.height) confettiParticles.splice(i,1);
+    });
+    if (confettiParticles.length > 0) requestAnimationFrame(drawConfetti);
+}
+</script>
+</body>
+</html>
